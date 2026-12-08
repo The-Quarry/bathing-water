@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Guernsey bathing water quality | The Quarry</title>
+  <meta name="description" content="Map of sea water quality at Guernsey's bathing beaches, with every sample result since 2023 from States of Guernsey testing." />
+  <meta name="theme-color" content="#f8fd98" />
+  <link rel="icon" href="assets/thequarry-logo.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+  <style>
+    :root{
+      --yellow:#f8fd98; --green:#60A07D; --ink:#111111; --paper:#ffffff;
+      --muted:#5d5d57; --line:#e4e4dc; --wash:#f6f6f1;
+      --excellent:#2e8b57; --good:#3b7dc4; --sufficient:#d99a00; --poor:#c8553d; --none:#9a9a92;
+      --head:"Space Grotesk",system-ui,sans-serif; --body:"Poppins",system-ui,sans-serif;
+      --panel-w:420px; --radius:14px;
+    }
+    *,*::before,*::after{box-sizing:border-box}
+    html,body{height:100%;margin:0}
+    body{font:14px/1.45 var(--body);color:var(--ink);background:var(--paper);-webkit-font-smoothing:antialiased;overflow:hidden}
+    button,input,select{font:inherit;color:inherit}
+    button{cursor:pointer}
+    :focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+    [hidden]{display:none!important}
+    .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+    a{color:inherit}
+
+    /* ---------- layout ---------- */
+    .app{display:grid;grid-template-columns:var(--panel-w) 1fr;grid-template-rows:auto 1fr;grid-template-areas:"head map" "panel map";height:100vh;height:100dvh}
+    #map{grid-area:map;height:100%;background:#eceee6}
+    .panel{grid-area:panel;display:flex;flex-direction:column;min-height:0;border-right:1.5px solid var(--ink);background:var(--paper)}
+    .masthead{grid-area:head;background:var(--yellow);border-bottom:1.5px solid var(--ink);border-right:1.5px solid var(--ink);padding:14px 18px;display:flex;align-items:center;gap:12px}
+    .masthead a.logo{flex:none;display:block;width:44px;height:44px;border:1px solid var(--ink)}
+    .masthead img{display:block;width:100%;height:100%}
+    .masthead h1{font:700 22px/1.1 var(--head);margin:0;letter-spacing:-.01em}
+    .masthead .updated{font-size:12px;margin-top:3px}
+
+    .scroll{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+    .controls{padding:14px 18px 12px;display:grid;gap:10px;border-bottom:1px solid var(--line)}
+    .label{font:700 11px/1 var(--head);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+    .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1.5px solid var(--ink);border-radius:999px;overflow:hidden}
+    .seg button{border:0;background:var(--paper);padding:8px 6px;font-weight:500;font-size:13px;white-space:nowrap}
+    .seg button+button{border-left:1px solid var(--line)}
+    .seg button[aria-pressed="true"]{background:var(--ink);color:var(--yellow)}
+    .legend{display:flex;gap:6px;flex-wrap:wrap}
+    .key{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:3px 10px 3px 6px;font-size:12px;font-weight:500;background:var(--paper)}
+    .key i{width:12px;height:12px;border-radius:50%;display:inline-block;border:1.5px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
+    .key b{font-weight:600}
+
+    .notice{margin:12px 18px 0;padding:10px 12px;border-radius:10px;background:var(--wash);border:1px solid var(--line);font-size:12.5px}
+    .notice.alert{background:#fbeae6;border-color:#e7b9ad}
+    .summary{padding:12px 18px;font-size:13px;color:var(--muted);border-bottom:1px solid var(--line)}
+    .summary b{color:var(--ink);font-weight:600}
+
+    .item{display:grid;grid-template-columns:4px 1fr auto;gap:12px;width:100%;text-align:left;border:0;background:transparent;padding:11px 18px;border-bottom:1px solid var(--line);align-items:center}
+    .item:hover{background:var(--wash)}
+    .item[aria-current="true"]{background:var(--yellow)}
+    .bar{border-radius:2px;align-self:stretch}
+    .item h3{margin:0;font:600 15px/1.25 var(--head)}
+    .item .meta{font-size:12px;color:var(--muted);margin-top:2px}
+    .item .chev{color:var(--muted);font-size:18px}
+
+    .pill{display:inline-flex;align-items:center;gap:5px;font:600 11.5px/1 var(--body);border-radius:999px;padding:4px 9px 4px 6px;border:1px solid var(--line);background:var(--paper);white-space:nowrap}
+    .pill i{width:9px;height:9px;border-radius:50%;display:inline-block}
+    .pill.big{font-size:13px;padding:6px 12px 6px 8px}
+    .pill.big i{width:11px;height:11px}
+
+    /* ---------- detail ---------- */
+    .detail{padding:12px 18px 24px}
+    .back{display:inline-flex;align-items:center;gap:4px;border:0;background:transparent;font-weight:500;padding:4px 0;margin-bottom:6px}
+    .detail h2{font:700 24px/1.15 var(--head);margin:0 0 10px;letter-spacing:-.01em}
+    .facts{display:grid;gap:10px;margin-bottom:16px}
+    .fact{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+    .fact .k{font-size:12.5px;color:var(--muted);min-width:118px}
+    .years{display:flex;flex-wrap:wrap;gap:6px}
+    .years .pill{font-weight:500}
+    .years .pill b{font-weight:600;margin-right:2px}
+    h4{font:700 15px/1.2 var(--head);margin:18px 0 8px}
+    .chartwrap{position:relative;margin-top:10px}
+    .chartwrap svg{display:block;width:100%;height:auto;overflow:visible}
+    .axis text{font:11px var(--body);fill:var(--muted)}
+    .grid line{stroke:var(--line)}
+    .limit line{stroke:var(--muted);stroke-dasharray:3 3}
+    .limit text{font:10.5px var(--body);fill:var(--muted)}
+    .dot{stroke:#fff;stroke-width:2}
+    .hit{fill:transparent;cursor:pointer}
+    .tip{position:absolute;pointer-events:none;background:var(--ink);color:#fff;font-size:12px;line-height:1.35;border-radius:8px;padding:7px 10px;white-space:nowrap;transform:translate(-50%,calc(-100% - 12px));z-index:5}
+    .tip b{color:var(--yellow);font-weight:600}
+    .caption{font-size:12px;color:var(--muted);margin-top:6px}
+
+    table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+    caption{text-align:left;font:700 13px/1.2 var(--head);padding:14px 0 6px}
+    th{text-align:left;font-weight:600;color:var(--muted);font-size:11.5px;border-bottom:1.5px solid var(--ink);padding:5px 6px}
+    td{padding:5px 6px;border-bottom:1px solid var(--line)}
+    th.n,td.n{text-align:right}
+    tr.poor td{background:#fbeae6}
+
+    .foot{padding:12px 18px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);font-size:12px;color:var(--muted);display:grid;gap:6px}
+    .foot details summary{cursor:pointer;color:var(--ink);font-weight:500}
+    .foot dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:8px 0 0}
+    .foot dt{font-weight:600;color:var(--ink)}
+    .foot dd{margin:0}
+    .error{padding:24px 18px}
+    .error button{margin-top:10px;border:1.5px solid var(--ink);background:var(--paper);border-radius:999px;padding:7px 14px;font-weight:500}
+
+    /* ---------- map furniture ---------- */
+    .leaflet-container{font-family:var(--body)}
+    .leaflet-bar a{color:var(--ink)}
+    .leaflet-control-zoom{border:1.5px solid var(--ink)!important}
+    .leaflet-tooltip.name{font:600 12px/1.2 var(--body);border:1.5px solid var(--ink);border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,.15);padding:5px 8px}
+    .mk{display:grid;place-items:center;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);font:700 12px/1 var(--head);color:#fff}
+    .mk.dark{color:var(--ink)}
+    .mk.sel{box-shadow:0 0 0 4px var(--yellow),0 0 0 6px var(--ink)}
+    .locate{position:absolute;z-index:1000;right:12px;bottom:28px;width:300px;background:var(--paper);border:1.5px solid var(--ink);border-radius:10px;padding:10px;font-size:12px}
+    .locate textarea{width:100%;height:150px;font:11px/1.4 ui-monospace,monospace;margin-top:6px}
+
+    /* ---------- phone: map on top, list below ---------- */
+    @media (max-width:760px){
+      body{overflow:auto}
+      .app{display:flex;flex-direction:column;height:auto;min-height:100dvh}
+      .masthead{padding:8px 12px;border-right:0}
+      .masthead a.logo{width:38px;height:38px}
+      .masthead h1{font-size:19px}
+      .masthead .updated{font-size:11px}
+      #map{height:52vh;height:52dvh;flex:none;border-bottom:1.5px solid var(--ink)}
+      .panel{border-right:0}
+      .scroll{overflow:visible}
+      .controls,.summary,.item,.detail,.foot{padding-left:14px;padding-right:14px}
+      .notice{margin-left:14px;margin-right:14px}
+      .locate{display:none}
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+  <header class="masthead">
+    <a class="logo" href="https://www.thequarry.media/" aria-label="The Quarry"><img src="assets/thequarry-logo.png" alt="" width="44" height="44" /></a>
+    <div>
+      <h1>Guernsey bathing water</h1>
+      <div class="updated" id="updated">Loading results…</div>
+    </div>
+  </header>
+
+  <div id="map" role="region" aria-label="Map of bathing beaches"></div>
+
+  <aside class="panel" aria-label="Beaches and results">
+    <div class="scroll" id="scroll">
+      <div id="browse">
+        <div class="controls">
+          <span class="label" id="colourLabel">Colour beaches by</span>
+          <div class="seg" role="group" aria-labelledby="colourLabel">
+            <button type="button" data-mode="classification" aria-pressed="true">Four-year rating</button>
+            <button type="button" data-mode="latest" aria-pressed="false">Latest sample</button>
+          </div>
+          <div class="legend" id="legend"></div>
+        </div>
+        <div id="notices"></div>
+        <div class="summary" id="summary"></div>
+        <div id="list" role="list"></div>
+      </div>
+      <div id="detail" class="detail" hidden></div>
+      <div id="error" class="error" hidden></div>
+    </div>
+    <div class="foot">
+      <details>
+        <summary>How the ratings work</summary>
+        <dl id="standards"></dl>
+        <p style="margin:8px 0 0">Each sample is tested for two kinds of bacteria found in sewage and animal waste, E. coli and intestinal enterococci, counted per 100ml of sea water. The four-year rating is set by the States from the spread of results over four seasons. Sufficient is the minimum standard. Sampling runs from <span id="window">1 May to 30 September</span>.</p>
+      </details>
+      <div>Data: <a id="sourceLink" href="https://www.gov.gg/bwq" target="_blank" rel="noopener">States of Guernsey</a>, archived by The Quarry. Map © OpenStreetMap, CARTO.</div>
+    </div>
+  </aside>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function(){
+  'use strict';
+
+  const DEFAULT_DATA = 'https://storage.googleapis.com/editorial-dashboard-44c1b.firebasestorage.app/bathing-water/latest.json';
+  const params = new URLSearchParams(location.search);
+  const DATA_URL = params.get('data') || DEFAULT_DATA;
+  const LOCATE = params.get('locate') === '1';
+
+  // Approximate positions, to be checked. Open the page with ?locate=1 to drag them into place.
+  const LOCATIONS = {
+    'saints':          [49.4225, -2.5575],
+    'petit-bot':       [49.4200, -2.5790],
+    'portelet':        [49.4350, -2.6600],
+    'l-eree':          [49.4560, -2.6610],
+    'vazon-north':     [49.4710, -2.6250],
+    'cobo':            [49.4760, -2.6050],
+    'grandes-rocques': [49.4840, -2.5960],
+    'port-soif':       [49.4930, -2.5840],
+    'ladies-bay':      [49.5020, -2.5480],
+    'pembroke':        [49.5050, -2.5410],
+    'bordeaux':        [49.4890, -2.5110],
+    'havelet':         [49.4520, -2.5300],
+    'fermain':         [49.4370, -2.5320],
+    'ladies-pool':     [49.4480, -2.5280],
+    'soldiers-bay':    [49.4430, -2.5290]
+  };
+
+  const RATINGS = {
+    Excellent:  { color: 'var(--excellent)', hex: '#2e8b57', letter: 'E', dark: false },
+    Good:       { color: 'var(--good)',      hex: '#3b7dc4', letter: 'G', dark: false },
+    Sufficient: { color: 'var(--sufficient)',hex: '#d99a00', letter: 'S', dark: true },
+    Poor:       { color: 'var(--poor)',      hex: '#c8553d', letter: 'P', dark: false },
+    none:       { color: 'var(--none)',      hex: '#9a9a92', letter: '–', dark: false }
+  };
+  const ORDER = ['Excellent', 'Good', 'Sufficient', 'Poor', 'none'];
+  const LIMITS = { e_coli: { Excellent: 250, Good: 500 } };
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  const parseDay = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
+  const fmtDate = (iso, withYear = true) => { const d = parseDay(iso); return d.getUTCDate() + ' ' + MONTHS[d.getUTCMonth()] + (withYear ? ' ' + d.getUTCFullYear() : ''); };
+  const fmtShort = (iso) => { const d = parseDay(iso); return d.getUTCDate() + ' ' + MONTHS[d.getUTCMonth()].slice(0, 3); };
+  const fmtNum = (n) => Number(n).toLocaleString('en-GB');
+  const count = (s, key) => s[key + '_raw'] ? esc(s[key + '_raw'].replace(/(\d+)/, (m) => fmtNum(m))) : (s[key] == null ? '–' : fmtNum(s[key]));
+  const ratingOf = (r) => RATINGS[r] ? r : 'none';
+  const ratingLabel = (r, mode) => RATINGS[r] ? r : (mode === 'latest' ? 'No result' : 'Not yet rated');
+  const pill = (r, mode, big) => { const k = ratingOf(r); return '<span class="pill' + (big ? ' big' : '') + '"><i style="background:' + RATINGS[k].color + '"></i>' + esc(ratingLabel(r, mode)) + '</span>'; };
+
+  let data = null, mode = 'classification', selected = null, markers = {};
+
+  // ---------- map ----------
+  const ISLAND = L.latLngBounds([49.408, -2.675], [49.512, -2.51]);
+  const map = L.map('map', { zoomControl: true, attributionControl: false, maxBounds: ISLAND.pad(0.6), maxBoundsViscosity: 0.7, minZoom: 11, zoomSnap: 0.25 });
+  map.fitBounds(ISLAND, { padding: [16, 16] });
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png?key=cb1_4rrh_1_787f5809ade6f105fa27d8a3', {
+    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/attributions">CARTO</a>',
+    subdomains: 'abcd', maxZoom: 19
+  }).addTo(map);
+  L.control.attribution({ position: 'bottomright', prefix: false }).addTo(map);
+
+  function ratingFor(b) { return mode === 'latest' ? b.latest_result : b.four_year_classification; }
+
+  function icon(b) {
+    const k = ratingOf(ratingFor(b));
+    const size = b.slug === selected ? 30 : 26;
+    return L.divIcon({
+      className: '',
+      iconSize: [size, size],
+      html: '<div class="mk' + (RATINGS[k].dark ? ' dark' : '') + (b.slug === selected ? ' sel' : '') + '" style="width:' + size + 'px;height:' + size + 'px;background:' + RATINGS[k].hex + '">' + RATINGS[k].letter + '</div>'
+    });
+  }
+
+  function drawMarkers() {
+    Object.values(markers).forEach((m) => m.remove());
+    markers = {};
+    const posOut = [];
+    data.beaches.forEach((b) => {
+      const pos = LOCATIONS[b.slug];
+      if (!pos) { posOut.push(b.slug); return; }
+      const m = L.marker(pos, { icon: icon(b), keyboard: true, title: b.name, draggable: LOCATE, riseOnHover: true })
+        .bindTooltip(esc(b.name) + ' · ' + esc(ratingLabel(ratingFor(b), mode)), { className: 'name', direction: 'top', offset: [0, -14] })
+        .on('click', () => select(b.slug, 'map'))
+        .addTo(map);
+      if (LOCATE) m.on('dragend', updateLocateBox);
+      markers[b.slug] = m;
+    });
+    if (posOut.length) console.warn('No map position for:', posOut.join(', '));
+  }
+
+  function refreshIcons() {
+    data.beaches.forEach((b) => {
+      const m = markers[b.slug];
+      if (!m) return;
+      m.setIcon(icon(b));
+      m.setTooltipContent(esc(b.name) + ' · ' + esc(ratingLabel(ratingFor(b), mode)));
+      m.setZIndexOffset(b.slug === selected ? 1000 : 0);
+    });
+  }
+
+  // ---------- browse view ----------
+  function renderLegend() {
+    const counts = {};
+    data.beaches.forEach((b) => { const k = ratingOf(ratingFor(b)); counts[k] = (counts[k] || 0) + 1; });
+    $('legend').innerHTML = ORDER.filter((k) => counts[k]).map((k) =>
+      '<span class="key"><i style="background:' + RATINGS[k].hex + '"></i>' + esc(ratingLabel(k === 'none' ? null : k, mode)) + ' <b>' + counts[k] + '</b></span>'
+    ).join('');
+  }
+
+  function renderSummary() {
+    const latest = data.beaches.map((b) => b.latest_sample_date).filter(Boolean).sort().pop();
+    const all = data.beaches.flatMap((b) => b.samples || []);
+    const poor = all.filter((s) => s.standard === 'Poor').length;
+    const seasons = data.seasons || [];
+    $('summary').innerHTML = '<b>' + data.beaches.length + ' beaches</b>, <b>' + fmtNum(all.length) + ' samples</b> since ' + (seasons[0] || '') +
+      ', of which <b>' + poor + '</b> failed the Good standard.' + (latest ? ' Latest sampling: ' + fmtDate(latest) + '.' : '');
+
+    const notes = [];
+    const now = new Date();
+    const m = now.getMonth() + 1;
+    if (m >= 10 || m <= 4) {
+      notes.push('<div class="notice">Sampling runs from ' + esc(data.season_window || '1 May to 30 September') + '. These are the results from the ' + (latest ? latest.slice(0, 4) : 'last') + ' season.</div>');
+    } else if (latest) {
+      const recentPoor = data.beaches.filter((b) => b.latest_result === 'Poor').map((b) => b.name);
+      if (recentPoor.length) notes.push('<div class="notice alert"><b>Latest sample rated Poor:</b> ' + recentPoor.map(esc).join(', ') + '. Check gov.gg/bwq and any signs at the beach before swimming.</div>');
+    }
+    $('notices').innerHTML = notes.join('');
+  }
+
+  function renderList() {
+    const beaches = data.beaches.slice().sort((a, b) => a.name.localeCompare(b.name, 'en-GB'));
+    $('list').innerHTML = beaches.map((b) => {
+      const r = ratingFor(b), k = ratingOf(r);
+      const other = mode === 'latest'
+        ? 'Four-year rating: ' + ratingLabel(b.four_year_classification, 'classification')
+        : (b.latest_sample_date ? 'Latest sample ' + fmtDate(b.latest_sample_date) + ': ' + ratingLabel(b.latest_result, 'latest') : 'No samples yet');
+      return '<button class="item" role="listitem" data-slug="' + esc(b.slug) + '"' + (b.slug === selected ? ' aria-current="true"' : '') + '>' +
+        '<span class="bar" style="background:' + RATINGS[k].hex + '"></span>' +
+        '<span><h3>' + esc(b.name) + '</h3><div class="meta">' + esc(other) + '</div></span>' +
+        '<span>' + pill(r, mode) + '</span></button>';
+    }).join('');
+  }
+
+  // ---------- detail view ----------
+  function chart(b, season) {
+    const samples = (b.samples || []).filter((s) => s.date.startsWith(String(season)) && s.e_coli != null);
+    if (!samples.length) return '<p class="caption">No sample results for ' + season + '.</p>';
+    const W = 380, H = 190, L0 = 44, R0 = 10, T0 = 10, B0 = 26;
+    const start = Date.UTC(season, 4, 1), end = Date.UTC(season, 8, 30);
+    const x = (iso) => L0 + (parseDay(iso) - start) / (end - start) * (W - L0 - R0);
+    const maxV = Math.max(1000, ...samples.map((s) => s.e_coli));
+    const top = Math.pow(10, Math.ceil(Math.log10(maxV)));
+    const y = (v) => T0 + (1 - Math.log10(Math.max(v, 1)) / Math.log10(top)) * (H - T0 - B0);
+    let g = '<g class="grid">';
+    for (let p = 1; p <= top; p *= 10) g += '<line x1="' + L0 + '" x2="' + (W - R0) + '" y1="' + y(p) + '" y2="' + y(p) + '"/>';
+    g += '</g><g class="axis">';
+    for (let p = 1; p <= top; p *= 10) g += '<text x="' + (L0 - 6) + '" y="' + (y(p) + 4) + '" text-anchor="end">' + fmtNum(p) + '</text>';
+    for (let mo = 4; mo <= 8; mo++) {
+      const iso = season + '-' + String(mo + 1).padStart(2, '0') + '-01';
+      g += '<text x="' + x(iso) + '" y="' + (H - 6) + '" text-anchor="start">' + MONTHS[mo].slice(0, 3) + '</text>';
+    }
+    g += '</g><g class="limit">';
+    Object.entries(LIMITS.e_coli).forEach(([name, v]) => {
+      const above = name === 'Good';
+      g += '<line x1="' + L0 + '" x2="' + (W - R0) + '" y1="' + y(v) + '" y2="' + y(v) + '"/>' +
+           '<text x="' + (W - R0) + '" y="' + (above ? y(v) - 4 : y(v) + 11) + '" text-anchor="end">' + name + ' limit ' + v + '</text>';
+    });
+    g += '</g>';
+    let dots = '', hits = '';
+    samples.forEach((s, i) => {
+      const k = ratingOf(s.standard);
+      dots += '<circle class="dot" cx="' + x(s.date).toFixed(1) + '" cy="' + y(s.e_coli).toFixed(1) + '" r="' + (k === 'Poor' ? 6 : 5) + '" fill="' + RATINGS[k].hex + '"/>';
+      hits += '<circle class="hit" data-i="' + i + '" cx="' + x(s.date).toFixed(1) + '" cy="' + y(s.e_coli).toFixed(1) + '" r="12"/>';
+    });
+    const id = 'c' + b.slug + season;
+    setTimeout(() => wireChart(id, samples), 0);
+    return '<div class="chartwrap" id="' + id + '"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="E. coli counts at ' + esc(b.name) + ' in ' + season + ', one dot per sample. Full figures in the table below.">' +
+      g + dots + hits + '</svg><div class="tip" hidden></div></div>' +
+      '<p class="caption">E. coli per 100ml, log scale, with counts of zero shown at 1. Each dot is one sample, coloured by its result. A sample can be rated Poor on its enterococci count alone, so check the table for both figures.</p>';
+  }
+
+  function wireChart(id, samples) {
+    const wrap = $(id); if (!wrap) return;
+    const tip = wrap.querySelector('.tip'), svg = wrap.querySelector('svg');
+    const show = (el) => {
+      const s = samples[+el.dataset.i];
+      const box = svg.getBoundingClientRect(), wb = wrap.getBoundingClientRect();
+      const scale = box.width / svg.viewBox.baseVal.width;
+      tip.innerHTML = '<b>' + fmtDate(s.date) + '</b><br>E. coli ' + count(s, 'e_coli') + ' · enterococci ' + count(s, 'enterococci') + '<br>' + esc(s.standard);
+      tip.style.left = (box.left - wb.left + el.cx.baseVal.value * scale) + 'px';
+      tip.style.top = (box.top - wb.top + el.cy.baseVal.value * scale) + 'px';
+      tip.hidden = false;
+    };
+    wrap.querySelectorAll('.hit').forEach((el) => {
+      el.addEventListener('mouseenter', () => show(el));
+      el.addEventListener('click', () => show(el));
+      el.addEventListener('mouseleave', () => { tip.hidden = true; });
+    });
+  }
+
+  function table(b) {
+    const bySeason = {};
+    (b.samples || []).forEach((s) => { (bySeason[s.date.slice(0, 4)] = bySeason[s.date.slice(0, 4)] || []).push(s); });
+    return Object.keys(bySeason).sort().reverse().map((yr) => {
+      const rows = bySeason[yr].slice().sort((a, c) => c.date.localeCompare(a.date));
+      const poor = rows.filter((s) => s.standard === 'Poor').length;
+      return '<table><caption>' + yr + ': ' + rows.length + ' samples' + (poor ? ', ' + poor + ' Poor' : '') + '</caption>' +
+        '<thead><tr><th scope="col">Date</th><th scope="col" class="n">E. coli</th><th scope="col" class="n">Enterococci</th><th scope="col">Result</th></tr></thead><tbody>' +
+        rows.map((s) => '<tr' + (s.standard === 'Poor' ? ' class="poor"' : '') + '><td>' + fmtShort(s.date) + '</td><td class="n">' + count(s, 'e_coli') + '</td><td class="n">' + count(s, 'enterococci') + '</td><td>' + pill(s.standard, 'latest') + '</td></tr>').join('') +
+        '</tbody></table>';
+    }).join('');
+  }
+
+  let detailSeason = null;
+  function renderDetail() {
+    const b = data.beaches.find((x) => x.slug === selected);
+    if (!b) return;
+    const seasons = [...new Set((b.samples || []).map((s) => +s.date.slice(0, 4)))].sort();
+    if (!seasons.includes(detailSeason)) detailSeason = seasons[seasons.length - 1];
+    const annual = Object.entries(b.annual_classifications || {}).sort((a, c) => a[0].localeCompare(c[0]));
+    const poorTotal = (b.samples || []).filter((s) => s.standard === 'Poor').length;
+    $('detail').innerHTML =
+      '<button class="back" type="button" id="back">‹ All beaches</button>' +
+      '<h2>' + esc(b.name) + '</h2>' +
+      '<div class="facts">' +
+        '<div class="fact"><span class="k">Four-year rating</span>' + pill(b.four_year_classification, 'classification', true) +
+          (b.classification_period ? '<span class="caption" style="margin:0">' + esc(b.classification_period) + '</span>' : '') + '</div>' +
+        '<div class="fact"><span class="k">Latest sample</span>' + (b.latest_sample_date ? pill(b.latest_result, 'latest', true) + '<span class="caption" style="margin:0">' + fmtDate(b.latest_sample_date) + '</span>' : '<span>None yet</span>') + '</div>' +
+        (annual.length ? '<div class="fact"><span class="k">Rating by year</span><span class="years">' + annual.map(([yr, r]) => '<span class="pill"><i style="background:' + RATINGS[ratingOf(r)].hex + '"></i><b>' + esc(yr) + '</b> ' + esc(ratingLabel(r, 'classification')) + '</span>').join('') + '</span></div>' : '') +
+        '<div class="fact"><span class="k">Samples on file</span><span>' + (b.samples || []).length + (poorTotal ? ', ' + poorTotal + ' rated Poor' : ', none rated Poor') + '</span></div>' +
+      '</div>' +
+      (seasons.length ? '<h4>Sample results by season</h4>' +
+        '<div class="seg" role="group" aria-label="Season">' + seasons.map((s) => '<button type="button" data-season="' + s + '" aria-pressed="' + (s === detailSeason) + '">' + s + '</button>').join('') + '</div>' +
+        chart(b, detailSeason) + '<h4>Every result</h4>' + table(b) : '');
+    $('back').addEventListener('click', () => select(null));
+    $('detail').querySelectorAll('[data-season]').forEach((btn) => btn.addEventListener('click', () => { detailSeason = +btn.dataset.season; renderDetail(); }));
+  }
+
+  function select(slug, from) {
+    selected = slug;
+    $('browse').hidden = !!slug;
+    $('detail').hidden = !slug;
+    if (slug) {
+      detailSeason = null;
+      renderDetail();
+      $('scroll').scrollTop = 0;
+      if (window.matchMedia('(max-width:760px)').matches && from !== 'map') $('map').scrollIntoView({ behavior: 'smooth' });
+      const m = markers[slug];
+      if (m && from !== 'map') map.panInside(m.getLatLng(), { padding: [40, 40] });
+    } else {
+      renderList();
+    }
+    refreshIcons();
+    try { history.replaceState(null, '', slug ? '#' + slug : location.pathname + location.search); } catch (e) {}
+  }
+
+  // ---------- locate helper ----------
+  function updateLocateBox() {
+    const box = document.querySelector('.locate textarea'); if (!box) return;
+    box.value = '  const LOCATIONS = {\n' + data.beaches.map((b) => {
+      const m = markers[b.slug]; if (!m) return null;
+      const p = m.getLatLng();
+      return "    '" + b.slug + "': [" + p.lat.toFixed(4) + ', ' + p.lng.toFixed(4) + ']';
+    }).filter(Boolean).join(',\n') + '\n  };';
+  }
+  function setupLocate() {
+    const div = document.createElement('div');
+    div.className = 'locate';
+    div.innerHTML = '<b>Locate mode.</b> Drag each marker onto its beach, then copy this block. Click the map to read a position.<textarea readonly></textarea>';
+    document.body.appendChild(div);
+    map.on('click', (e) => L.popup().setLatLng(e.latlng).setContent(e.latlng.lat.toFixed(4) + ', ' + e.latlng.lng.toFixed(4)).openOn(map));
+    updateLocateBox();
+  }
+
+  // ---------- wiring ----------
+  document.querySelectorAll('[data-mode]').forEach((btn) => btn.addEventListener('click', () => {
+    mode = btn.dataset.mode;
+    document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+    renderLegend(); renderList(); refreshIcons();
+  }));
+  $('list').addEventListener('click', (e) => { const it = e.target.closest('.item'); if (it) select(it.dataset.slug); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && selected) select(null); });
+
+  function showError() {
+    $('browse').hidden = true; $('detail').hidden = true; $('error').hidden = false;
+    $('error').innerHTML = '<b>The results could not be loaded.</b><br>Check your connection and try again, or see the figures at <a href="https://www.gov.gg/bwq" target="_blank" rel="noopener">gov.gg/bwq</a>.<br><button type="button" id="retry">Try again</button>';
+    $('updated').textContent = 'Results unavailable';
+    $('retry').addEventListener('click', load);
+  }
+
+  function load() {
+    $('error').hidden = true; $('browse').hidden = false;
+    fetch(DATA_URL, { cache: 'no-cache' })
+      .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then((d) => {
+        data = d;
+        data.beaches = (data.beaches || []).filter((b) => b && b.slug);
+        $('updated').textContent = 'Checked against gov.gg ' + fmtDate(d.generated_at.slice(0, 10));
+        if (d.source_url) $('sourceLink').href = d.source_url;
+        if (d.season_window) $('window').textContent = d.season_window;
+        const st = d.standards || {};
+        $('standards').innerHTML = Object.keys(st).map((k) => '<dt>' + esc(k) + '</dt><dd>' + esc(st[k]) + '</dd>').join('');
+        drawMarkers(); renderLegend(); renderSummary(); renderList();
+        const hash = decodeURIComponent(location.hash.slice(1));
+        if (hash && data.beaches.some((b) => b.slug === hash)) select(hash);
+        if (LOCATE) setupLocate();
+      })
+      .catch((err) => { console.error(err); showError(); });
+  }
+  load();
+})();
+</script>
+</body>
+</html>
