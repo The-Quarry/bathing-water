@@ -82,14 +82,18 @@
     .years .pill{font-weight:500}
     .years .pill b{font-weight:600;margin-right:2px}
     h4{font:700 15px/1.2 var(--head);margin:18px 0 8px}
-    .chartwrap{position:relative;margin-top:10px}
-    .chartwrap svg{display:block;width:100%;height:auto;overflow:visible}
-    .axis text{font:11px var(--body);fill:var(--muted)}
-    .grid line{stroke:var(--line)}
-    .limit line{stroke:var(--muted);stroke-dasharray:3 3}
-    .limit text{font:10.5px var(--body);fill:var(--muted)}
-    .dot{stroke:#fff;stroke-width:2}
-    .hit{fill:transparent;cursor:pointer}
+    .strips{position:relative;margin-top:6px}
+    .srow{display:grid;grid-template-columns:40px 1fr 54px;align-items:center;gap:8px;height:36px}
+    .srow .yr{font:700 13px/1 var(--head)}
+    .srow .tally{font-size:11.5px;color:var(--muted);text-align:right;white-space:nowrap}
+    .srow .tally b{color:var(--ink);font-weight:600}
+    .track{display:grid;gap:3px;align-items:center;height:100%}
+    .cell{height:100%;border:0;padding:0;background:transparent;display:flex;align-items:center;justify-content:center;min-width:0}
+    .cell i{display:block;width:100%;max-width:12px;height:18px;border-radius:3px}
+    .cell.poor i{height:28px}
+    .cell:hover i,.cell:focus-visible i,.cell[aria-pressed="true"] i{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--ink)}
+    .cell:focus-visible{outline:none}
+    .strip-key{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
     .tip{position:absolute;pointer-events:none;background:var(--ink);color:#fff;font-size:12px;line-height:1.35;border-radius:8px;padding:7px 10px;white-space:nowrap;transform:translate(-50%,calc(-100% - 12px));z-index:5}
     .tip b{color:var(--yellow);font-weight:600}
     .caption{font-size:12px;color:var(--muted);margin-top:6px}
@@ -215,7 +219,6 @@
     none:       { color: 'var(--none)',      hex: '#9a9a92', letter: '–', dark: false }
   };
   const ORDER = ['Excellent', 'Good', 'Sufficient', 'Poor', 'none'];
-  const LIMITS = { e_coli: { Excellent: 250, Good: 500 } };
 
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -324,59 +327,58 @@
   }
 
   // ---------- detail view ----------
-  function chart(b, season) {
-    const samples = (b.samples || []).filter((s) => s.date.startsWith(String(season)) && s.e_coli != null);
-    if (!samples.length) return '<p class="caption">No sample results for ' + season + '.</p>';
-    const W = 380, H = 190, L0 = 44, R0 = 10, T0 = 10, B0 = 26;
-    const start = Date.UTC(season, 4, 1), end = Date.UTC(season, 8, 30);
-    const x = (iso) => L0 + (parseDay(iso) - start) / (end - start) * (W - L0 - R0);
-    const maxV = Math.max(1000, ...samples.map((s) => s.e_coli));
-    const top = Math.pow(10, Math.ceil(Math.log10(maxV)));
-    const y = (v) => T0 + (1 - Math.log10(Math.max(v, 1)) / Math.log10(top)) * (H - T0 - B0);
-    let g = '<g class="grid">';
-    for (let p = 1; p <= top; p *= 10) g += '<line x1="' + L0 + '" x2="' + (W - R0) + '" y1="' + y(p) + '" y2="' + y(p) + '"/>';
-    g += '</g><g class="axis">';
-    for (let p = 1; p <= top; p *= 10) g += '<text x="' + (L0 - 6) + '" y="' + (y(p) + 4) + '" text-anchor="end">' + fmtNum(p) + '</text>';
-    for (let mo = 4; mo <= 8; mo++) {
-      const iso = season + '-' + String(mo + 1).padStart(2, '0') + '-01';
-      g += '<text x="' + x(iso) + '" y="' + (H - 6) + '" text-anchor="start">' + MONTHS[mo].slice(0, 3) + '</text>';
-    }
-    g += '</g><g class="limit">';
-    Object.entries(LIMITS.e_coli).forEach(([name, v]) => {
-      const above = name === 'Good';
-      g += '<line x1="' + L0 + '" x2="' + (W - R0) + '" y1="' + y(v) + '" y2="' + y(v) + '"/>' +
-           '<text x="' + (W - R0) + '" y="' + (above ? y(v) - 4 : y(v) + 11) + '" text-anchor="end">' + name + ' limit ' + v + '</text>';
-    });
-    g += '</g>';
-    let dots = '', hits = '';
-    samples.forEach((s, i) => {
-      const k = ratingOf(s.standard);
-      dots += '<circle class="dot" cx="' + x(s.date).toFixed(1) + '" cy="' + y(s.e_coli).toFixed(1) + '" r="' + (k === 'Poor' ? 6 : 5) + '" fill="' + RATINGS[k].hex + '"/>';
-      hits += '<circle class="hit" data-i="' + i + '" cx="' + x(s.date).toFixed(1) + '" cy="' + y(s.e_coli).toFixed(1) + '" r="12"/>';
-    });
-    const id = 'c' + b.slug + season;
-    setTimeout(() => wireChart(id, samples), 0);
-    return '<div class="chartwrap" id="' + id + '"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="E. coli counts at ' + esc(b.name) + ' in ' + season + ', one dot per sample. Full figures in the table below.">' +
-      g + dots + hits + '</svg><div class="tip" hidden></div></div>' +
-      '<p class="caption">E. coli per 100ml, log scale, with counts of zero shown at 1. Each dot is one sample, coloured by its result. A sample can be rated Poor on its enterococci count alone, so check the table for both figures.</p>';
+  // One row per season, one block per sample in date order.
+  function strips(b) {
+    const bySeason = {};
+    (b.samples || []).forEach((s) => { (bySeason[s.date.slice(0, 4)] = bySeason[s.date.slice(0, 4)] || []).push(s); });
+    const years = Object.keys(bySeason).sort().reverse();
+    if (!years.length) return '';
+    const slots = Math.max(...years.map((y) => bySeason[y].length));
+    let idx = 0;
+    const flat = [];
+    const rows = years.map((yr) => {
+      const rowSamples = bySeason[yr].slice().sort((a, c) => a.date.localeCompare(c.date));
+      const poor = rowSamples.filter((s) => s.standard === 'Poor').length;
+      const cells = rowSamples.map((s) => {
+        const k = ratingOf(s.standard);
+        flat.push(s);
+        return '<button type="button" class="cell' + (k === 'Poor' ? ' poor' : '') + '" data-i="' + (idx++) + '" aria-label="' + esc(fmtDate(s.date) + ': ' + s.standard) + '"><i style="background:' + RATINGS[k].hex + '"></i></button>';
+      }).join('');
+      return '<div class="srow"><span class="yr">' + yr + '</span><div class="track" style="grid-template-columns:repeat(' + slots + ',minmax(0,1fr))">' + cells + '</div>' +
+        '<span class="tally">' + (poor ? '<b>' + poor + ' Poor</b>' : 'No Poor') + '</span></div>';
+    }).join('');
+    setTimeout(() => wireStrips(flat), 0);
+    const present = ['Excellent', 'Good', 'Poor'].filter((k) => flat.some((s) => s.standard === k));
+    return '<div class="strips" id="strips">' + rows + '<div class="tip" hidden></div></div>' +
+      '<div class="strip-key">' + present.map((k) => '<span class="key"><i style="background:' + RATINGS[k].hex + '"></i>' + k + '</span>').join('') + '</div>' +
+      '<p class="caption">Each block is one sample, in date order from May to September. Extra samples are usually taken after a Poor result. Hover or tap a block for the date and bacteria counts, or see every figure in the table below.</p>';
   }
 
-  function wireChart(id, samples) {
-    const wrap = $(id); if (!wrap) return;
-    const tip = wrap.querySelector('.tip'), svg = wrap.querySelector('svg');
+  function wireStrips(samples) {
+    const wrap = $('strips'); if (!wrap) return;
+    const tip = wrap.querySelector('.tip');
+    let pinned = null;
     const show = (el) => {
       const s = samples[+el.dataset.i];
-      const box = svg.getBoundingClientRect(), wb = wrap.getBoundingClientRect();
-      const scale = box.width / svg.viewBox.baseVal.width;
-      tip.innerHTML = '<b>' + fmtDate(s.date) + '</b><br>E. coli ' + count(s, 'e_coli') + ' · enterococci ' + count(s, 'enterococci') + '<br>' + esc(s.standard);
-      tip.style.left = (box.left - wb.left + el.cx.baseVal.value * scale) + 'px';
-      tip.style.top = (box.top - wb.top + el.cy.baseVal.value * scale) + 'px';
+      const r = el.getBoundingClientRect(), w = wrap.getBoundingClientRect();
+      tip.innerHTML = '<b>' + fmtDate(s.date) + ': ' + esc(s.standard) + '</b><br>E. coli ' + count(s, 'e_coli') + ' · enterococci ' + count(s, 'enterococci') + ' per 100ml';
       tip.hidden = false;
+      const left = r.left - w.left + r.width / 2;
+      const half = tip.offsetWidth / 2;
+      tip.style.left = Math.min(Math.max(left, half), w.width - half) + 'px';
+      tip.style.top = (r.top - w.top + 4) + 'px';
     };
-    wrap.querySelectorAll('.hit').forEach((el) => {
+    const hide = () => { if (!pinned) tip.hidden = true; };
+    wrap.querySelectorAll('.cell').forEach((el) => {
       el.addEventListener('mouseenter', () => show(el));
-      el.addEventListener('click', () => show(el));
-      el.addEventListener('mouseleave', () => { tip.hidden = true; });
+      el.addEventListener('mouseleave', () => { if (pinned) show(pinned); else hide(); });
+      el.addEventListener('focus', () => show(el));
+      el.addEventListener('blur', hide);
+      el.addEventListener('click', () => {
+        if (pinned) pinned.setAttribute('aria-pressed', 'false');
+        if (pinned === el) { pinned = null; tip.hidden = true; return; }
+        pinned = el; el.setAttribute('aria-pressed', 'true'); show(el);
+      });
     });
   }
 
@@ -393,12 +395,9 @@
     }).join('');
   }
 
-  let detailSeason = null;
   function renderDetail() {
     const b = data.beaches.find((x) => x.slug === selected);
     if (!b) return;
-    const seasons = [...new Set((b.samples || []).map((s) => +s.date.slice(0, 4)))].sort();
-    if (!seasons.includes(detailSeason)) detailSeason = seasons[seasons.length - 1];
     const annual = Object.entries(b.annual_classifications || {}).sort((a, c) => a[0].localeCompare(c[0]));
     const poorTotal = (b.samples || []).filter((s) => s.standard === 'Poor').length;
     $('detail').innerHTML =
@@ -411,11 +410,8 @@
         (annual.length ? '<div class="fact"><span class="k">Rating by year</span><span class="years">' + annual.map(([yr, r]) => '<span class="pill"><i style="background:' + RATINGS[ratingOf(r)].hex + '"></i><b>' + esc(yr) + '</b> ' + esc(ratingLabel(r, 'classification')) + '</span>').join('') + '</span></div>' : '') +
         '<div class="fact"><span class="k">Samples on file</span><span>' + (b.samples || []).length + (poorTotal ? ', ' + poorTotal + ' rated Poor' : ', none rated Poor') + '</span></div>' +
       '</div>' +
-      (seasons.length ? '<h4>Sample results by season</h4>' +
-        '<div class="seg" role="group" aria-label="Season">' + seasons.map((s) => '<button type="button" data-season="' + s + '" aria-pressed="' + (s === detailSeason) + '">' + s + '</button>').join('') + '</div>' +
-        chart(b, detailSeason) + '<h4>Every result</h4>' + table(b) : '');
+      ((b.samples || []).length ? '<h4>Results by season</h4>' + strips(b) + '<h4>Every result</h4>' + table(b) : '');
     $('back').addEventListener('click', () => select(null));
-    $('detail').querySelectorAll('[data-season]').forEach((btn) => btn.addEventListener('click', () => { detailSeason = +btn.dataset.season; renderDetail(); }));
   }
 
   function select(slug, from) {
@@ -423,7 +419,6 @@
     $('browse').hidden = !!slug;
     $('detail').hidden = !slug;
     if (slug) {
-      detailSeason = null;
       renderDetail();
       $('scroll').scrollTop = 0;
       if (window.matchMedia('(max-width:760px)').matches && from !== 'map') $('map').scrollIntoView({ behavior: 'smooth' });
