@@ -159,8 +159,8 @@
         <div class="controls">
           <span class="label" id="colourLabel">Colour beaches by</span>
           <div class="seg" role="group" aria-labelledby="colourLabel">
-            <button type="button" data-mode="classification" aria-pressed="true">Four-year rating</button>
-            <button type="button" data-mode="latest" aria-pressed="false">Latest sample</button>
+            <button type="button" data-mode="latest" aria-pressed="true">Latest sample</button>
+            <button type="button" data-mode="classification" aria-pressed="false">Four-year rating</button>
           </div>
           <div class="legend" id="legend"></div>
         </div>
@@ -232,7 +232,7 @@
   const ratingLabel = (r, mode) => RATINGS[r] ? r : (mode === 'latest' ? 'No result' : 'Not yet rated');
   const pill = (r, mode, big) => { const k = ratingOf(r); return '<span class="pill' + (big ? ' big' : '') + '"><i style="background:' + RATINGS[k].color + '"></i>' + esc(ratingLabel(r, mode)) + '</span>'; };
 
-  let data = null, mode = 'classification', selected = null, markers = {};
+  let data = null, mode = 'latest', selected = null, markers = {};
 
   // ---------- map ----------
   const ISLAND = L.latLngBounds([49.408, -2.675], [49.512, -2.51]);
